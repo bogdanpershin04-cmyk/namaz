@@ -1,4 +1,4 @@
-const CACHE = 'namaz-1';
+const CACHE = 'namaz-2';
 const FILES = ['./', 'style.css', 'app.js', 'calc.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
