@@ -80,3 +80,6 @@ dialog{margin:auto auto 0;width:100%;max-width:560px;border:0;border-radius:20px
 dialog::backdrop{background:#0009}
 dialog select{width:100%;min-height:50px;margin:16px 0 0;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 dialog p{margin-top:8px}
+.greet{background:linear-gradient(135deg,#175a78,#8a6233);color:#fff}
+.greet h2{margin:0 0 8px}
+.greet .dim{color:#fff;opacity:.85}

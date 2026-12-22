@@ -1,5 +1,5 @@
 import { METHODS, PRAYERS, NAMES, prayerTimes, qibla, dayIn, addDays, makeICS } from './calc.js';
-import { AYAT, HADITH, CITIES } from './data.js';
+import { AYAT, HADITH, CITIES, GREET } from './data.js';
 import { AZKAR, FAST, FAST_AYAH, IFTAR_DUA, RAMADAN } from './azkar.js';
 
 const $ = s => document.querySelector(s);
@@ -33,6 +33,12 @@ function fastHint(day) {
   if (h.d >= 13 && h.d <= 15) return 'Белые дни: желательный пост (ат-Тирмизи, 761)';
   if (w === 1 || w === 4) return 'Понедельник и четверг: пост по сунне (ат-Тирмизи, 745)';
   return '';
+}
+
+function greeting(d) {
+  const known = RAMADAN.find(x => x.end.slice(0, 4) === d.slice(0, 4)), h = hijri(d);
+  const eid = known ? addDays(known.end, 1) === d : h.m === 10 && h.d === 1;
+  return [GREET.dates[d.slice(5)], eid && GREET.eid].filter(Boolean).map(g => `<section><div class="list pad greet"><h2>${g.title}</h2><p class="ru">${g.text}</p><p class="dim">${g.from}</p></div></section>`).join('');
 }
 
 function timeline() {
@@ -73,6 +79,7 @@ function viewToday() {
     <div class="top"><div>${date}<br>${eve.text}</div><button data-go="settings">${S.place.name}</button></div>
     ${next ? `<div class="next">${pname(next.p, next.d)} через</div><div class="count" id="count"></div><div class="at num">в ${hm(next.t)}</div>` : '<div class="next">Для этого места время не рассчитать: солнце не восходит или не заходит. Узнай время в местной мечети.</div>'}
     ${skyArc(t)}</header>
+  ${greeting(d)}
   <section><h2>Намазы сегодня</h2><div class="list">${rows}</div><div class="week" aria-label="Отмечено намазов за неделю">${week}</div></section>
   <section><h2>Аят дня</h2><div class="list pad"><p class="ar" lang="ar">${a.ar}</p><p class="ru">${a.ru}</p><p class="dim">Сура «${a.sura}», ${a.ref}. Передан смысл.</p></div></section>
   <section><h2>Наставление на день</h2><div class="list pad"><p class="ru" style="margin-top:0">${s.text}</p><p class="dim">Хадис по смыслу: ${s.src}</p><p class="act">${s.act}</p></div></section>
