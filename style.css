@@ -13,6 +13,7 @@ h1{font-size:30px}h2{font-size:21px;margin-bottom:10px}
 
 .sky{color:#fff;padding:calc(14px + env(safe-area-inset-top)) 20px 0;background:linear-gradient(var(--a),var(--b));overflow:hidden}
 .sky.night{--a:#0a1726;--b:#1d3d56}.sky.fajr{--a:#14283f;--b:#6b5a72}.sky.day{--a:#175a78;--b:#2f7585}.sky.asr{--a:#235468;--b:#8a6233}.sky.maghrib{--a:#1f2c4b;--b:#99513f}
+.sky .name{font-size:22px;margin-bottom:12px}
 .sky .top{display:flex;justify-content:space-between;gap:12px;font-size:15px}
 .sky .top button{text-align:right;text-decoration:underline;text-underline-offset:3px;min-height:44px;margin-top:-10px}
 .sky .next{margin-top:14px;font-size:17px}

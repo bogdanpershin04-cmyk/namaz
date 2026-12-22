@@ -68,6 +68,7 @@ function viewToday() {
   const week = [-6, -5, -4, -3, -2, -1, 0].map(i => { const x = addDays(d, i), c = PRAYERS.filter(p => rec(x).p[p]).length; return `<div><i style="--p:${c * 20}%"><span>${c}</span></i>${['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][weekday(x)]}</div>`; }).join('');
   const hint = fastHint(d);
   return `<header class="sky ${mood}">
+    <h1 class="name">Намаз для Карима</h1>
     <div class="top"><div>${date}<br>${eve.text}</div><button data-go="settings">${S.place.name}</button></div>
     ${next ? `<div class="next">${pname(next.p, next.d)} через</div><div class="count" id="count"></div><div class="at num">в ${hm(next.t)}</div>` : '<div class="next">Для этого места время не рассчитать: солнце не восходит или не заходит. Узнай время в местной мечети.</div>'}
     ${skyArc(t)}</header>
@@ -142,7 +143,7 @@ function render() {
   $('#tabs').innerHTML = Object.entries(TABS).map(([k, [l, i]]) => `<button data-go="${k}" ${k === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${l}</button>`).join('');
   if (!S.place) {
     const d = $('#setup');
-    d.innerHTML = `<h1>Ассаляму алейкум</h1><p>Укажи, где ты, чтобы рассчитать время намаза.</p><button class="btn full" id="geo" style="margin-top:18px">Определить по геопозиции</button><select id="city" aria-label="Город">${cityOptions()}</select><p class="dim" id="gmsg">Геопозиция остаётся на телефоне.</p>`;
+    d.innerHTML = `<h1>Ассаляму алейкум, Карим</h1><p>Укажи, где ты, чтобы рассчитать время намаза.</p><button class="btn full" id="geo" style="margin-top:18px">Определить по геопозиции</button><select id="city" aria-label="Город">${cityOptions()}</select><p class="dim" id="gmsg">Геопозиция остаётся на телефоне.</p>`;
     if (!d.open) d.showModal();
     return;
   }
