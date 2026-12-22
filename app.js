@@ -1,12 +1,13 @@
 import { METHODS, PRAYERS, NAMES, prayerTimes, qibla, dayIn, addDays, makeICS } from './calc.js';
 import { AYAT, HADITH, CITIES } from './data.js';
+import { AZKAR, FAST, FAST_AYAH, IFTAR_DUA, RAMADAN } from './azkar.js';
 
 const $ = s => document.querySelector(s);
 const KEY = 'namaz';
-const S = Object.assign({ place: null, method: 'russia', asr: 2, offsets: {}, before: 10, hijri: 0, goal: 8, days: {}, tas: 0, n: 0 }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const S = Object.assign({ place: null, method: 'russia', asr: 2, offsets: {}, before: 10, hijri: 0, goal: 8, days: {}, tas: 0, n: 0, debt: 0, prep: {} }, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-let widgetParts = null, tab = 'today', heading = null, shownDay = null, shownNext = null;
+let zikr = null, widgetParts = null, tab = 'today', heading = null, shownDay = null, shownNext = null;
 
 const cfg = () => ({ ...S.place, method: S.method, asr: S.asr, offsets: S.offsets });
 const today = () => dayIn(S.place.tz);
@@ -25,12 +26,12 @@ function hijri(day) {
 }
 function fastHint(day) {
   const h = hijri(day), w = weekday(day);
-  if ((h.m === 10 && h.d === 1) || (h.m === 12 && h.d >= 10 && h.d <= 13)) return 'Праздничные дни: сегодня не постятся';
+  if ((h.m === 10 && h.d === 1) || (h.m === 12 && h.d >= 10 && h.d <= 13)) return 'Праздничные дни: сегодня не постятся (аль-Бухари, 1990; Муслим, 1141)';
   if (h.m === 9) return 'Рамадан: обязательный пост';
-  if (h.m === 12 && h.d === 9) return 'День Арафа: желательный пост';
-  if (h.m === 1 && (h.d === 9 || h.d === 10)) return 'Ашура: желательный пост';
-  if (h.d >= 13 && h.d <= 15) return 'Белые дни: желательный пост';
-  if (w === 1 || w === 4) return 'Понедельник и четверг: пост по сунне';
+  if (h.m === 12 && h.d === 9) return 'День Арафа: желательный пост (Муслим, 1162)';
+  if (h.m === 1 && (h.d === 9 || h.d === 10)) return 'Ашура: желательный пост (Муслим, 1162 и 1134)';
+  if (h.d >= 13 && h.d <= 15) return 'Белые дни: желательный пост (ат-Тирмизи, 761)';
+  if (w === 1 || w === 4) return 'Понедельник и четверг: пост по сунне (ат-Тирмизи, 745)';
   return '';
 }
 
@@ -79,13 +80,67 @@ function viewToday() {
     <div class="glasses" aria-hidden="true">${Array.from({ length: Math.max(S.goal, r.w) }, (_, i) => `<i class="${i < r.w ? 'f' : ''}"></i>`).join('')}</div>
     <div class="btns"><button class="btn" data-w="1">Выпил стакан</button><button class="btn w" data-w="-1" ${r.w ? '' : 'disabled'}>Убрать</button></div>
     <p class="dim act">${r.d.fast ? 'Сегодня пост: пей между ифтаром и сухуром.' : 'Скажи «Бисмиллях», пей сидя и в три приёма, затем скажи «Альхамдулиллях».'}</p></div></section>
+  <section><h2>Азкары</h2><div class="btns"><button class="btn" data-z="a">Утренние</button><button class="btn" data-z="p">Вечерние</button></div></section>
   <section><h2>Дела дня</h2><div class="list">${DEEDS.map(([k, l]) => check(r.d[k], `data-d="${k}"`, k === 'fast' && hint ? `${l}<br><span class="dim">${hint}</span>` : l)).join('')}</div></section>`;
 }
 
-const TAS = [['سُبْحَانَ اللَّهِ', 'СубханАллах', 'Пречист Аллах', 33], ['الْحَمْدُ لِلَّهِ', 'Альхамдулиллях', 'Хвала Аллаху', 33], ['اللَّهُ أَكْبَرُ', 'Аллаху акбар', 'Аллах велик', 33], ['لَا إِلَٰهَ إِلَّا اللَّهُ', 'Ля иляха илляллах', 'Нет божества, кроме Аллаха', 1]];
+const TAS = [['سُبْحَانَ اللَّهِ', 'СубханАллах', 'Пречист Аллах', 33], ['الْحَمْدُ لِلَّهِ', 'Альхамдулиллях', 'Хвала Аллаху', 33], ['اللَّهُ أَكْبَرُ', 'Аллаху акбар', 'Аллах велик', 33], [AZKAR.find(a => a.id === 'tawhid').ar, 'Ля иляха илляллаху вахдаху ля шарика лях…', 'Нет божества, кроме одного Аллаха, у Него нет сотоварища. Ему власть и хвала, и Он всемогущ.', 1]];
+const ZIKR = [['t', 'Тасбих'], ['a', 'Утро'], ['p', 'Вечер']];
+const seg = () => `<div class="seg">${ZIKR.map(([k, l]) => `<button data-z="${k}" aria-pressed="${zikr === k}">${l}</button>`).join('')}</div>`;
+const azLeft = (r, w) => AZKAR.filter(a => a.when.includes(w) && ((r.az || {})[w + a.id] || 0) < a.n).length;
+function viewZikr() {
+  zikr ||= 't';
+  if (zikr === 't') return viewTasbih();
+  const r = rec(today()), list = AZKAR.filter(a => a.when.includes(zikr)), left = azLeft(r, zikr);
+  return `<section class="page"><h1>${zikr === 'a' ? 'Утренние' : 'Вечерние'} азкары</h1>${seg()}<p class="dim">${left ? `Осталось: ${left} из ${list.length}` : 'Все прочитаны'}. ${zikr === 'a' ? 'Читают после фаджра.' : 'Читают после асра.'}</p></section>
+  ${list.map(a => { const n = (r.az || {})[zikr + a.id] || 0, ok = n >= a.n; return `<section><div class="list pad"><p class="ar" lang="ar">${a.ar.replace(/\n/g, '<br><br>')}</p><p class="ru">${a.ru}</p>${a.lat ? `<details><summary>Произношение латиницей</summary><p>${a.lat}</p></details>` : ''}<p class="dim">${a.src}</p><button class="btn full ${ok ? 'w' : ''}" data-az="${a.id}" ${ok ? 'disabled' : ''}>${ok ? 'Прочитано' : a.n === 1 ? 'Прочитал' : `${n} из ${a.n}`}</button></div></section>`; }).join('')}
+  <section><button class="btn w full" id="azreset">Начать заново</button><p class="dim" style="margin:14px 0">Арабский текст: «Хисн аль-Муслим» и сборники хадисов. Русский текст передаёт смысл.</p></section>`;
+}
+
+function ramadan() {
+  const d = today(), known = RAMADAN.find(x => x.end >= d);
+  if (known) return known;
+  // Дальше утверждённого календаря считаем по Умм аль-Кура.
+  let a = d;
+  while (hijri(a).m === 9) a = addDays(a, -1);
+  while (hijri(a).m !== 9) a = addDays(a, 1);
+  let b = a;
+  while (hijri(addDays(b, 1)).m === 9) b = addDays(b, 1);
+  return { start: a, end: b, calc: true };
+}
+const span = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const dm = d => new Intl.DateTimeFormat('ru', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(new Date(d + 'T12:00:00Z'));
+const dur = ms => `${Math.floor(ms / 36e5)} ч ${Math.floor(ms / 6e4) % 60} мин`;
+function viewFast() {
+  const d = today(), m = ramadan(), t = prayerTimes(d, cfg()), t2 = prayerTimes(addDays(d, 1), cfg()), now = Date.now();
+  const wait = span(d, m.start), len = span(m.start, m.end) + 1, inside = wait <= 0, prep = S.prep[m.start] || {};
+  const fasting = now >= t.fajr && now < t.maghrib, end = now < t.fajr ? t.fajr : fasting ? t.maghrib : t2.fajr;
+  shownDay = d; shownNext = end;
+  const items = (list, box) => `<div class="list">${list.map((x, i) => box ? check(prep[i], `data-prep="${i}"`, `${x.t}<br><span class="dim">${x.s}</span>`) : `<div class="row"><span>${x.t}<br><span class="dim">${x.s}</span></span></div>`).join('')}</div>`;
+  const days = Array.from({ length: len }, (_, i) => addDays(m.start, i));
+  const during = `<section><h2>Во время поста</h2>${items(FAST.during)}</section>`, before = `<section><h2>Что сделать до Рамадана</h2>${items(FAST.before, true)}</section>`;
+  return `<header class="sky night" style="padding-bottom:22px"><h1 class="name">Пост</h1>
+    <div class="next">${inside ? 'Рамадан, день' : 'До Рамадана'}</div><div class="count">${inside ? `${1 - wait} из ${len}` : `${wait} ${plural(wait, 'день', 'дня', 'дней')}`}</div>
+    <div class="at">${dm(m.start)} – ${dm(m.end)} ${m.end.slice(0, 4)}${m.qadr ? `<br>Ночь предопределения: на ${dm(addDays(m.qadr, 1))}` : ''}<br>Праздник (Ораза айт): ${dm(addDays(m.end, 1))}</div>
+    <p style="margin-top:10px;font-size:15px">${m.calc ? 'Предварительно, по календарю Умм аль-Кура.' : 'По календарю ДУМ Казахстана.'} Дата может сдвинуться на день, жди объявления муфтията.</p></header>
+  <section><h2>Окно поста сегодня</h2><div class="list">
+    <div class="row ${fasting ? '' : 'now'}"><span>Окно закрывается<br><span class="dim">конец сухура, начало поста</span></span><span class="t num">${hm(now >= t.maghrib ? t2.fajr : t.fajr)}</span></div>
+    <div class="row ${fasting ? 'now' : ''}"><span>Окно открывается<br><span class="dim">ифтар, можно есть и пить</span></span><span class="t num">${hm(t.maghrib)}</span></div>
+    <div class="row"><span>${fasting ? 'Окно откроется через' : 'Окно закроется через'}</span><b class="t num" id="count"></b></div></div>
+    <p class="dim" style="margin-top:10px">Пост сегодня длится ${dur(t.maghrib - t.fajr)}. Начало считаем по фаджру, это самая ранняя граница. Сверь с таблицей своей мечети. Коран, 2:187.</p></section>
+  ${inside ? during : before}
+  <section><h2>Долг по постам</h2><div class="list"><div class="field"><span>Осталось восполнить</span>${step('debt', S.debt)}</div></div></section>
+  <section><h2>Дуа для ифтара</h2><div class="list pad"><p class="ar" lang="ar">${IFTAR_DUA}</p><p class="ru">Жажда ушла, жилы наполнились влагой, и награда утверждена, если пожелает Аллах.</p><p class="dim">Абу Дауд, 2357</p></div></section>
+  <section><h2>Аят о посте</h2><div class="list pad"><p class="ar" lang="ar">${FAST_AYAH}</p><p class="ru">О верующие! Вам предписан пост, как он был предписан тем, кто жил до вас, чтобы вы стали богобоязненными.</p><p class="dim">Коран, 2:183. Передан смысл.</p></div></section>
+  ${inside ? '' : during}
+  <section><h2>После Рамадана</h2>${items(FAST.after)}</section>
+  <section><h2>Расписание Рамадана</h2><details class="list pad"><summary>${len} дней, ${S.place.name}</summary><table><tr><th>День</th><th>Сухур до</th><th>Ифтар</th></tr>${days.map((x, i) => { const y = prayerTimes(x, cfg()); return `<tr${x === d ? ' class="now"' : ''}><td>${i + 1}. ${dm(x)}</td><td>${hm(y.fajr)}</td><td>${hm(y.maghrib)}</td></tr>`; }).join('')}</table></details>
+  <p class="dim" style="margin:14px 0">Хадисы и аяты переданы по смыслу. Если есть болезнь или сомнения, спроси врача и имама.</p></section>`;
+}
+
 function viewTasbih() {
   const done = S.tas >= TAS.length, x = TAS[Math.min(S.tas, 3)];
-  return `<section class="page"><h1>Тасбих</h1><p class="dim">После намаза: 33, 33, 33 и ещё один раз, всего сто</p>
+  return `<section class="page"><h1>Тасбих</h1>${seg()}<p class="dim">После намаза: 33, 33, 33 и ещё один раз, всего сто (Муслим, 597)</p>
     <p class="ar" lang="ar" style="text-align:center;font-size:36px;margin-top:18px">${done ? '' : x[0]}</p>
     <p style="text-align:center"><b>${done ? 'Готово, все сто' : x[1]}</b><br><span class="dim">${done ? 'Нажми на круг, чтобы начать снова' : x[2]}</span></p>
     <button class="tap" id="tap" style="--p:${done ? 100 : S.n / x[3] * 100}%" aria-label="Посчитать"><span><b>${done ? 100 : S.n}</b><span class="dim">${done ? '' : 'из ' + x[3]}</span></span></button>
@@ -137,7 +192,7 @@ function viewSettings() {
   <p class="dim" style="margin:14px 0">Арабский текст аятов: tanzil.net. Аяты и хадисы на русском переданы по смыслу. По вопросам религии обращайся к имаму. Все отметки и геопозиция остаются на телефоне.</p></section>`;
 }
 
-const TABS = { today: ['Сегодня', '<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>', viewToday], tasbih: ['Тасбих', '<circle cx="12" cy="10" r="7" stroke-dasharray="2.6 1.8"/><path d="M12 17v5M10 22h4"/>', viewTasbih], qibla: ['Кибла', '<circle cx="12" cy="12" r="9.5"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z"/>', viewQibla], settings: ['Настройки', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', viewSettings] };
+const TABS = { today: ['Сегодня', '<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>', viewToday], fast: ['Пост', '<path d="M19 14.5A8 8 0 1 1 10 4a6.5 6.5 0 0 0 9 10.5z"/><path d="M17 4v4M15 6h4"/>', viewFast], tasbih: ['Зикр', '<circle cx="12" cy="10" r="7" stroke-dasharray="2.6 1.8"/><path d="M12 17v5M10 22h4"/>', viewZikr], qibla: ['Кибла', '<circle cx="12" cy="12" r="9.5"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z"/>', viewQibla], settings: ['Настройки', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', viewSettings] };
 
 function render() {
   $('#tabs').innerHTML = Object.entries(TABS).map(([k, [l, i]]) => `<button data-go="${k}" ${k === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${l}</button>`).join('');
@@ -152,7 +207,7 @@ function render() {
   tick();
 }
 function tick() {
-  if (!S.place || tab !== 'today') return;
+  if (!S.place || (tab !== 'today' && tab !== 'fast')) return;
   if (today() !== shownDay || Date.now() >= shownNext) return render();
   const el = $('#count');
   if (!el) return;
@@ -215,10 +270,20 @@ document.addEventListener('click', e => {
   else if (d.s) {
     const v = +d.v, [k, p] = d.s.split(':');
     if (k === 'o') S.offsets[p] = Math.max(-60, Math.min(60, (S.offsets[p] || 0) + v));
+    else if (k === 'debt') S.debt = Math.max(0, S.debt + v);
     else if (k === 'goal') S.goal = Math.max(1, Math.min(20, S.goal + v));
     else S.hijri = Math.max(-2, Math.min(2, S.hijri + v));
     save(); render();
   }
+  else if (d.z) { const same = tab === 'tasbih'; zikr = d.z; tab = 'tasbih'; render(); if (!same || zikr !== 't') scrollTo(0, 0); }
+  else if (d.az) edit(r => {
+    const w = zikr, a = AZKAR.find(x => x.id === d.az && x.when.includes(w)), k = w + a.id;
+    r.az ||= {};
+    r.az[k] = Math.min(a.n, (r.az[k] || 0) + 1);
+    if (!azLeft(r, w)) r.d[w === 'a' ? 'am' : 'pm'] = true;
+  });
+  else if (b.id === 'azreset') edit(r => { for (const k in r.az || {}) if (k[0] === zikr) delete r.az[k]; });
+  else if (d.prep) { const k = ramadan().start, p = S.prep[k] ||= {}; p[d.prep] = !p[d.prep]; save(); render(); }
   else if (b.id === 'tap') {
     if (S.tas >= TAS.length) S.tas = S.n = 0;
     else if (++S.n >= TAS[S.tas][3]) { S.tas++; S.n = 0; }
