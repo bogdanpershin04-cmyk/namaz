@@ -84,13 +84,15 @@ export const CITIES = [
   {"id":"c18","name":"Челябинск","lat":55.1644,"lng":61.4368,"tz":"Asia/Yekaterinburg","method":"russia"},
   {"id":"c19","name":"Тюмень","lat":57.153,"lng":65.5343,"tz":"Asia/Yekaterinburg","method":"russia"},
   {"id":"c20","name":"Новосибирск","lat":55.0084,"lng":82.9357,"tz":"Asia/Novosibirsk","method":"russia"},
-  {"id":"c21","name":"Алматы","lat":43.222,"lng":76.8512,"tz":"Asia/Almaty","method":"mwl"},
-  {"id":"c22","name":"Астана","lat":51.1694,"lng":71.4491,"tz":"Asia/Almaty","method":"mwl"},
+  {"id":"c21","name":"Алматы","lat":43.222,"lng":76.8512,"tz":"Asia/Almaty","method":"kz"},
+  {"id":"c22","name":"Астана","lat":51.1694,"lng":71.4491,"tz":"Asia/Almaty","method":"kz"},
   {"id":"c23","name":"Ташкент","lat":41.2995,"lng":69.2401,"tz":"Asia/Tashkent","method":"mwl"},
   {"id":"c24","name":"Бишкек","lat":42.8746,"lng":74.5698,"tz":"Asia/Bishkek","method":"mwl"},
   {"id":"c25","name":"Душанбе","lat":38.5598,"lng":68.787,"tz":"Asia/Dushanbe","method":"mwl"},
   {"id":"c26","name":"Баку","lat":40.4093,"lng":49.8671,"tz":"Asia/Baku","method":"mwl"},
   {"id":"c27","name":"Стамбул","lat":41.0082,"lng":28.9784,"tz":"Europe/Istanbul","method":"mwl"},
   {"id":"c28","name":"Мекка","lat":21.4225,"lng":39.8262,"tz":"Asia/Riyadh","method":"makkah"},
-  {"id":"c29","name":"Медина","lat":24.4672,"lng":39.6024,"tz":"Asia/Riyadh","method":"makkah"}
+  {"id":"c29","name":"Медина","lat":24.4672,"lng":39.6024,"tz":"Asia/Riyadh","method":"makkah"},
+  {"id":"c30","name":"Аксу (Павлодар)","lat":52.03789,"lng":76.920582,"tz":"Asia/Almaty","method":"kz"},
+  {"id":"c31","name":"Павлодар","lat":52.315556,"lng":76.956389,"tz":"Asia/Almaty","method":"kz"}
 ];

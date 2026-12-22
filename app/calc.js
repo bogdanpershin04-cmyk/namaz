@@ -5,6 +5,7 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 export const METHODS = {
   russia: { name: 'ДУМ РФ (16° / 15°)', fajr: 16, isha: 15 },
+  kz: { name: 'ДУМ Казахстана (15° / 15°)', fajr: 15, isha: 15, adj: { sunrise: -5, dhuhr: 5, asr: 5, maghrib: 5 } },
   mwl: { name: 'Всемирная исламская лига (18° / 17°)', fajr: 18, isha: 17 },
   makkah: { name: 'Умм аль-Кура, Мекка (18,5° / 90 мин)', fajr: 18.5, ishaMin: 90 },
   egypt: { name: 'Египет (19,5° / 17,5°)', fajr: 19.5, isha: 17.5 },
@@ -52,7 +53,7 @@ export function prayerTimes(day, { lat, lng, method = 'russia', asr = 2, offsets
     const s = r.maghrib + night * m.isha / 60;
     if (!(r.isha <= s)) r.isha = s;
   }
-  for (const k in r) r[k] = Math.round(r[k] / 6e4) * 6e4 + (offsets[k] || 0) * 6e4;
+  for (const k in r) r[k] = Math.round(r[k] / 6e4) * 6e4 + ((offsets[k] || 0) + (m.adj?.[k] || 0)) * 6e4;
   return r;
 }
 

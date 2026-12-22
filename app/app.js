@@ -151,10 +151,16 @@ function tick() {
 }
 
 function setPlace(p) { S.place = p; if (p.method) S.method = p.method; save(); render(); }
+// Рядом с городом из списка берём сам город: для него есть готовый календарь.
+function placeAt(lat, lng) {
+  const km = c => Math.hypot(c.lat - lat, (c.lng - lng) * Math.cos(lat * Math.PI / 180)) * 111;
+  const near = CITIES.reduce((a, b) => km(b) < km(a) ? b : a);
+  return km(near) < 25 ? near : { name: 'Моё место', lat, lng, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, method: km(near) < 500 ? near.method : 'mwl' };
+}
 function locate() {
   $('#gmsg').textContent = 'Определяю…';
   navigator.geolocation.getCurrentPosition(
-    p => setPlace({ name: 'Моё место', lat: p.coords.latitude, lng: p.coords.longitude, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    p => setPlace(placeAt(p.coords.latitude, p.coords.longitude)),
     () => { $('#gmsg').textContent = 'Нет доступа. Выбери город.'; }, { timeout: 15000, maximumAge: 6e5 });
 }
 async function shareICS() {
@@ -213,6 +219,14 @@ document.addEventListener('change', e => {
 });
 $('#setup').addEventListener('cancel', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+// Первая версия ставила российский метод вне России: один раз исправляем сохранённое место.
+if (S.place && S.v !== 2) {
+  const old = S.place.method || 'russia', p = S.place.id ? CITIES.find(c => c.id === S.place.id) : placeAt(S.place.lat, S.place.lng);
+  if (S.method === old) S.method = p.method;
+  S.place = p;
+}
+S.v = 2;
+save();
 setInterval(tick, 1000);
 render();
 navigator.serviceWorker?.register('sw.js');
