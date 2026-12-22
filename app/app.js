@@ -59,7 +59,7 @@ const DEEDS = [['am', 'Утренние азкары'], ['pm', 'Вечерние
 const check = (on, attr, label, end = '', cls = '') => `<button class="row ${cls}" aria-pressed="${!!on}" ${attr}><span class="box"></span><span>${label}</span><span class="t num">${end}</span></button>`;
 
 function viewToday() {
-  const d = today(), t = prayerTimes(d, cfg()), r = rec(d), { next, cur } = timeline(), h = hijri(d), n = Math.floor(Date.parse(d) / 864e5);
+  const d = today(), t = prayerTimes(d, cfg()), r = rec(d), { next, cur } = timeline(), h = hijri(d), eve = Date.now() >= t.maghrib ? hijri(addDays(d, 1)) : h, n = Math.floor(Date.parse(d) / 864e5);
   const a = AYAT[n % AYAT.length], s = HADITH[n % HADITH.length], ram = h.m === 9, now = Date.now();
   shownDay = d; shownNext = next?.t;
   const mood = now < t.fajr || now >= t.isha ? 'night' : now < t.sunrise ? 'fajr' : now < t.asr ? 'day' : now < t.maghrib ? 'asr' : 'maghrib';
@@ -68,7 +68,7 @@ function viewToday() {
   const week = [-6, -5, -4, -3, -2, -1, 0].map(i => { const x = addDays(d, i), c = PRAYERS.filter(p => rec(x).p[p]).length; return `<div><i style="--p:${c * 20}%"><span>${c}</span></i>${['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][weekday(x)]}</div>`; }).join('');
   const hint = fastHint(d);
   return `<header class="sky ${mood}">
-    <div class="top"><div>${date}<br>${h.text}</div><button data-go="settings">${S.place.name}</button></div>
+    <div class="top"><div>${date}<br>${eve.text}</div><button data-go="settings">${S.place.name}</button></div>
     ${next ? `<div class="next">${pname(next.p, next.d)} через</div><div class="count" id="count"></div><div class="at num">в ${hm(next.t)}</div>` : '<div class="next">Для этого места время не рассчитать: солнце не восходит или не заходит. Узнай время в местной мечети.</div>'}
     ${skyArc(t)}</header>
   <section><h2>Намазы сегодня</h2><div class="list">${rows}</div><div class="week" aria-label="Отмечено намазов за неделю">${week}</div></section>
@@ -115,12 +115,14 @@ function viewSettings() {
     ${f ? `<a class="btn full" href="webcal://${location.host}${location.pathname.replace(/[^/]*$/, '')}${f}">Подписаться на календарь</a><p class="dim act">Нажми «Подписаться». Если появится «Удалить напоминания», оставь выключенным. Сменил город или мазхаб: удали старый календарь и подпишись снова.</p>`
       : '<button class="btn full" id="ics">Добавить на 60 дней</button><p class="dim act">Открой файл и добавь все события в отдельный новый календарь: так его легко удалить целиком. Через 60 дней повтори.</p>'}
   </div></section>
-  <section><h2>Виджет</h2><div class="list pad"><p>Виджет на экран «Домой» и на экран блокировки работает через бесплатное приложение Scriptable.</p>
+  <section><h2>Виджет</h2><div class="list pad"><p>10 виджетов на экран «Домой» и 7 на экран блокировки. Работают через бесплатное приложение Scriptable.</p>
+    <img src="widgets.png" loading="lazy" alt="Все варианты виджетов с номерами" style="width:100%;border-radius:12px;margin-top:12px">
+    <p class="dim">Примерный вид. На iPhone значки и шрифт немного другие.</p>
     <a class="btn w full" href="https://apps.apple.com/app/scriptable/id1405459188">1. Установить Scriptable</a>
     <button class="btn full" id="wcopy">2. Скопировать виджет</button>
     <p class="act">3. В Scriptable нажми «+», вставь скопированное и назови скрипт «Намаз».</p>
     <p style="margin-top:8px">4. На экране «Домой» удерживай пустое место, добавь виджет Scriptable нужного размера.</p>
-    <p style="margin-top:8px">5. Удерживай сам виджет, открой его настройки и в поле Script выбери «Намаз».</p>
+    <p style="margin-top:8px">5. Удерживай сам виджет, открой его настройки и в поле Script выбери «Намаз», а в поле Parameter впиши номер варианта. Без номера будет первый.</p>
     <p class="dim act">Сменил город или настройки расчёта: скопируй виджет заново и замени текст скрипта.</p></div></section>
   <section><h2>Место и расчёт</h2><div class="list">
     <div class="field"><label for="city">Город</label><select id="city">${cityOptions()}</select></div>
@@ -183,7 +185,7 @@ async function copyWidget(b) {
   if (!widgetParts) { loadWidget(); b.textContent = 'Нет сети, нажми ещё раз'; return; }
   const { name, lat, lng, tz, method, asr, offsets } = cfg();
   try {
-    await navigator.clipboard.writeText(`const CFG = ${JSON.stringify({ name, lat, lng, tz, method, asr, offsets })};\n` + widgetParts[0].replace(/^export /gm, '') + widgetParts[1]);
+    await navigator.clipboard.writeText(`const CFG = ${JSON.stringify({ name, lat, lng, tz, method, asr, offsets, hijri: S.hijri })};\nconst AYAT = ${JSON.stringify(AYAT.filter(a => a.ru.length <= 110).map(({ ref, sura, ru }) => ({ ref, sura, ru })))};\n` + widgetParts[0].replace(/^export /gm, '') + widgetParts[1]);
     b.textContent = 'Скопировано';
   } catch { b.textContent = 'Не удалось скопировать'; }
 }
