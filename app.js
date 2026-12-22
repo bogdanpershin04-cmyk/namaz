@@ -6,7 +6,7 @@ const KEY = 'namaz';
 const S = Object.assign({ place: null, method: 'russia', asr: 2, offsets: {}, before: 10, hijri: 0, goal: 8, days: {}, tas: 0, n: 0 }, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-let tab = 'today', heading = null, shownDay = null, shownNext = null;
+let widgetParts = null, tab = 'today', heading = null, shownDay = null, shownNext = null;
 
 const cfg = () => ({ ...S.place, method: S.method, asr: S.asr, offsets: S.offsets });
 const today = () => dayIn(S.place.tz);
@@ -115,6 +115,13 @@ function viewSettings() {
     ${f ? `<a class="btn full" href="webcal://${location.host}${location.pathname.replace(/[^/]*$/, '')}${f}">Подписаться на календарь</a><p class="dim act">Нажми «Подписаться». Если появится «Удалить напоминания», оставь выключенным. Сменил город или мазхаб: удали старый календарь и подпишись снова.</p>`
       : '<button class="btn full" id="ics">Добавить на 60 дней</button><p class="dim act">Открой файл и добавь все события в отдельный новый календарь: так его легко удалить целиком. Через 60 дней повтори.</p>'}
   </div></section>
+  <section><h2>Виджет</h2><div class="list pad"><p>Виджет на экран «Домой» и на экран блокировки работает через бесплатное приложение Scriptable.</p>
+    <a class="btn w full" href="https://apps.apple.com/app/scriptable/id1405459188">1. Установить Scriptable</a>
+    <button class="btn full" id="wcopy">2. Скопировать виджет</button>
+    <p class="act">3. В Scriptable нажми «+», вставь скопированное и назови скрипт «Намаз».</p>
+    <p style="margin-top:8px">4. На экране «Домой» удерживай пустое место, добавь виджет Scriptable нужного размера.</p>
+    <p style="margin-top:8px">5. Удерживай сам виджет, открой его настройки и в поле Script выбери «Намаз».</p>
+    <p class="dim act">Сменил город или настройки расчёта: скопируй виджет заново и замени текст скрипта.</p></div></section>
   <section><h2>Место и расчёт</h2><div class="list">
     <div class="field"><label for="city">Город</label><select id="city">${cityOptions()}</select></div>
     <button class="row" id="geo">Определить по геопозиции<span class="t dim" id="gmsg"></span></button>
@@ -170,6 +177,16 @@ async function shareICS() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
 }
+// Текст загружаем заранее: Safari разрешает копировать только сразу после нажатия.
+const loadWidget = () => Promise.all(['calc.js', 'widget.js'].map(f => fetch(f).then(r => { if (!r.ok) throw r.status; return r.text(); }))).then(p => { widgetParts = p; }, () => {});
+async function copyWidget(b) {
+  if (!widgetParts) { loadWidget(); b.textContent = 'Нет сети, нажми ещё раз'; return; }
+  const { name, lat, lng, tz, method, asr, offsets } = cfg();
+  try {
+    await navigator.clipboard.writeText(`const CFG = ${JSON.stringify({ name, lat, lng, tz, method, asr, offsets })};\n` + widgetParts[0].replace(/^export /gm, '') + widgetParts[1]);
+    b.textContent = 'Скопировано';
+  } catch { b.textContent = 'Не удалось скопировать'; }
+}
 async function compass() {
   const msg = t => { if ($('#cmsg')) $('#cmsg').textContent = t; }, E = window.DeviceOrientationEvent;
   try {
@@ -208,6 +225,7 @@ document.addEventListener('click', e => {
   else if (b.id === 'geo') locate();
   else if (b.id === 'ics') shareICS();
   else if (b.id === 'compass') compass();
+  else if (b.id === 'wcopy') copyWidget(b);
 });
 document.addEventListener('change', e => {
   const { id, value } = e.target;
@@ -229,4 +247,5 @@ S.v = 2;
 save();
 setInterval(tick, 1000);
 render();
+loadWidget();
 navigator.serviceWorker?.register('sw.js');
