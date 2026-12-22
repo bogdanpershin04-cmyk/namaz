@@ -1,0 +1,218 @@
+import { METHODS, PRAYERS, NAMES, prayerTimes, qibla, dayIn, addDays, makeICS } from './calc.js';
+import { AYAT, HADITH, CITIES } from './data.js';
+
+const $ = s => document.querySelector(s);
+const KEY = 'namaz';
+const S = Object.assign({ place: null, method: 'russia', asr: 2, offsets: {}, before: 10, hijri: 0, goal: 8, days: {}, tas: 0, n: 0 }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+let tab = 'today', heading = null, shownDay = null, shownNext = null;
+
+const cfg = () => ({ ...S.place, method: S.method, asr: S.asr, offsets: S.offsets });
+const today = () => dayIn(S.place.tz);
+const rec = d => S.days[d] || { p: {}, w: 0, d: {} };
+const edit = fn => { const d = today(), r = rec(d); fn(r); S.days[d] = r; save(); render(); };
+const hm = ms => Number.isFinite(ms) ? new Intl.DateTimeFormat('ru', { timeZone: S.place.tz, hour: '2-digit', minute: '2-digit' }).format(ms) : '—';
+const weekday = d => new Date(d + 'T12:00:00Z').getUTCDay();
+const pname = (p, d) => p === 'dhuhr' && weekday(d) === 5 ? 'Джума' : NAMES[p];
+const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c;
+
+const HM = ['мухаррама', 'сафара', 'раби аль-авваля', 'раби ас-сани', 'джумада аль-уля', 'джумада ас-сания', 'раджаба', 'шаабана', 'рамадана', 'шавваля', 'зуль-каады', 'зуль-хиджи'];
+function hijri(day) {
+  const o = {};
+  for (const p of new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(new Date(addDays(day, S.hijri) + 'T12:00:00Z'))) o[p.type] = parseInt(p.value);
+  return { d: o.day, m: o.month, text: `${o.day} ${HM[o.month - 1]} ${o.year}` };
+}
+function fastHint(day) {
+  const h = hijri(day), w = weekday(day);
+  if ((h.m === 10 && h.d === 1) || (h.m === 12 && h.d >= 10 && h.d <= 13)) return 'Праздничные дни: сегодня не постятся';
+  if (h.m === 9) return 'Рамадан: обязательный пост';
+  if (h.m === 12 && h.d === 9) return 'День Арафа: желательный пост';
+  if (h.m === 1 && (h.d === 9 || h.d === 10)) return 'Ашура: желательный пост';
+  if (h.d >= 13 && h.d <= 15) return 'Белые дни: желательный пост';
+  if (w === 1 || w === 4) return 'Понедельник и четверг: пост по сунне';
+  return '';
+}
+
+function timeline() {
+  const d = today(), all = [];
+  for (const x of [addDays(d, -1), d, addDays(d, 1)]) {
+    const t = prayerTimes(x, cfg());
+    for (const p of PRAYERS) if (Number.isFinite(t[p])) all.push({ p, d: x, t: t[p] });
+  }
+  const i = all.findIndex(x => x.t > Date.now());
+  return { next: all[i], cur: all[i - 1] };
+}
+
+function skyArc(t) {
+  const W = 390, start = t.dhuhr - 432e5, X = ms => (ms - start) / 864e5 * W;
+  const c = ms => Math.cos((ms - t.dhuhr) / 864e5 * 2 * Math.PI), hz = (c(t.sunrise) + c(t.maghrib)) / 2;
+  const Y = ms => 74 - c(ms) * 50, H = 74 - (Number.isFinite(hz) ? hz : 0) * 50;
+  let path = '';
+  for (let i = 0; i <= 48; i++) path += `${i ? 'L' : 'M'}${X(start + i * 18e5).toFixed(1)} ${Y(start + i * 18e5).toFixed(1)}`;
+  const wrap = ms => start + (((ms - start) % 864e5) + 864e5) % 864e5, now = wrap(Date.now());
+  const dots = PRAYERS.filter(p => Number.isFinite(t[p])).map(p => `<circle cx="${X(wrap(t[p]))}" cy="${Y(wrap(t[p]))}" r="4" fill="#fff"/>`).join('');
+  return `<svg viewBox="0 0 390 136" aria-hidden="true"><path d="${path}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.5"/><rect y="${H}" width="390" height="${136 - H}" fill="#000" fill-opacity=".2"/>${dots}<circle cx="${X(now)}" cy="${Y(now)}" r="18" fill="#f3d9a0" fill-opacity=".25"/><circle cx="${X(now)}" cy="${Y(now)}" r="10" fill="#f3d9a0"/></svg>`;
+}
+
+const DEEDS = [['am', 'Утренние азкары'], ['pm', 'Вечерние азкары'], ['quran', 'Чтение Корана'], ['duha', 'Намаз духа'], ['sadaqa', 'Садака или доброе дело'], ['fast', 'Пост']];
+const check = (on, attr, label, end = '', cls = '') => `<button class="row ${cls}" aria-pressed="${!!on}" ${attr}><span class="box"></span><span>${label}</span><span class="t num">${end}</span></button>`;
+
+function viewToday() {
+  const d = today(), t = prayerTimes(d, cfg()), r = rec(d), { next, cur } = timeline(), h = hijri(d), n = Math.floor(Date.parse(d) / 864e5);
+  const a = AYAT[n % AYAT.length], s = HADITH[n % HADITH.length], ram = h.m === 9, now = Date.now();
+  shownDay = d; shownNext = next?.t;
+  const mood = now < t.fajr || now >= t.isha ? 'night' : now < t.sunrise ? 'fajr' : now < t.asr ? 'day' : now < t.maghrib ? 'asr' : 'maghrib';
+  const date = new Intl.DateTimeFormat('ru', { timeZone: S.place.tz, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+  const rows = PRAYERS.map(p => check(r.p[p], `data-p="${p}"`, pname(p, d) + (ram && p === 'maghrib' ? ', ифтар' : ram && p === 'fajr' ? ', конец сухура' : ''), hm(t[p]), cur?.d === d && cur.p === p ? 'now' : '') + (p === 'fajr' ? `<div class="row sub"><span>Восход</span><span class="t num">${hm(t.sunrise)}</span></div>` : '')).join('');
+  const week = [-6, -5, -4, -3, -2, -1, 0].map(i => { const x = addDays(d, i), c = PRAYERS.filter(p => rec(x).p[p]).length; return `<div><i style="--p:${c * 20}%"><span>${c}</span></i>${['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][weekday(x)]}</div>`; }).join('');
+  const hint = fastHint(d);
+  return `<header class="sky ${mood}">
+    <div class="top"><div>${date}<br>${h.text}</div><button data-go="settings">${S.place.name}</button></div>
+    ${next ? `<div class="next">${pname(next.p, next.d)} через</div><div class="count" id="count"></div><div class="at num">в ${hm(next.t)}</div>` : '<div class="next">Для этого места время не рассчитать: солнце не восходит или не заходит. Узнай время в местной мечети.</div>'}
+    ${skyArc(t)}</header>
+  <section><h2>Намазы сегодня</h2><div class="list">${rows}</div><div class="week" aria-label="Отмечено намазов за неделю">${week}</div></section>
+  <section><h2>Аят дня</h2><div class="list pad"><p class="ar" lang="ar">${a.ar}</p><p class="ru">${a.ru}</p><p class="dim">Сура «${a.sura}», ${a.ref}. Передан смысл.</p></div></section>
+  <section><h2>Наставление на день</h2><div class="list pad"><p class="ru" style="margin-top:0">${s.text}</p><p class="dim">Хадис по смыслу: ${s.src}</p><p class="act">${s.act}</p></div></section>
+  <section><h2>Вода</h2><div class="list pad"><p><b class="num">${r.w} из ${S.goal}</b> ${plural(S.goal, 'стакана', 'стаканов', 'стаканов')}, ${(r.w * 250).toLocaleString('ru')} мл</p>
+    <div class="glasses" aria-hidden="true">${Array.from({ length: Math.max(S.goal, r.w) }, (_, i) => `<i class="${i < r.w ? 'f' : ''}"></i>`).join('')}</div>
+    <div class="btns"><button class="btn" data-w="1">Выпил стакан</button><button class="btn w" data-w="-1" ${r.w ? '' : 'disabled'}>Убрать</button></div>
+    <p class="dim act">${r.d.fast ? 'Сегодня пост: пей между ифтаром и сухуром.' : 'Скажи «Бисмиллях», пей сидя и в три приёма, затем скажи «Альхамдулиллях».'}</p></div></section>
+  <section><h2>Дела дня</h2><div class="list">${DEEDS.map(([k, l]) => check(r.d[k], `data-d="${k}"`, k === 'fast' && hint ? `${l}<br><span class="dim">${hint}</span>` : l)).join('')}</div></section>`;
+}
+
+const TAS = [['سُبْحَانَ اللَّهِ', 'СубханАллах', 'Пречист Аллах', 33], ['الْحَمْدُ لِلَّهِ', 'Альхамдулиллях', 'Хвала Аллаху', 33], ['اللَّهُ أَكْبَرُ', 'Аллаху акбар', 'Аллах велик', 33], ['لَا إِلَٰهَ إِلَّا اللَّهُ', 'Ля иляха илляллах', 'Нет божества, кроме Аллаха', 1]];
+function viewTasbih() {
+  const done = S.tas >= TAS.length, x = TAS[Math.min(S.tas, 3)];
+  return `<section class="page"><h1>Тасбих</h1><p class="dim">После намаза: 33, 33, 33 и ещё один раз, всего сто</p>
+    <p class="ar" lang="ar" style="text-align:center;font-size:36px;margin-top:18px">${done ? '' : x[0]}</p>
+    <p style="text-align:center"><b>${done ? 'Готово, все сто' : x[1]}</b><br><span class="dim">${done ? 'Нажми на круг, чтобы начать снова' : x[2]}</span></p>
+    <button class="tap" id="tap" style="--p:${done ? 100 : S.n / x[3] * 100}%" aria-label="Посчитать"><span><b>${done ? 100 : S.n}</b><span class="dim">${done ? '' : 'из ' + x[3]}</span></span></button>
+    <button class="btn w full" id="tasreset">Начать заново</button></section>`;
+}
+
+function viewQibla() {
+  const q = qibla(S.place.lat, S.place.lng), rot = heading ?? 0, diff = Math.abs(((q.bearing - rot + 540) % 360) - 180), ok = heading !== null && diff < 5;
+  return `<section class="page"><h1>Кибла</h1><p class="dim">${S.place.name}: ${Math.round(q.bearing)}° от севера, до Каабы ${q.km.toLocaleString('ru')} км</p>
+    <div class="dial ${ok ? 'ok' : ''}"><svg viewBox="-100 -100 200 200" role="img" aria-label="Направление на киблу ${Math.round(q.bearing)} градусов">
+      <g transform="rotate(${-rot})" fill="var(--dim)" font-size="13" text-anchor="middle">${[['С', 0], ['В', 90], ['Ю', 180], ['З', 270]].map(([l, a]) => `<text y="-80" transform="rotate(${a})">${l}</text>`).join('')}
+      <g transform="rotate(${q.bearing})"><path d="M0-62L13 14 0 5-13 14z" fill="var(--acc)"/><rect x="-8" y="-122" width="16" height="16" fill="var(--ink)"/><path d="M-8-117H8" stroke="#d9a441" stroke-width="2.5"/></g></g></svg></div>
+    <p style="text-align:center">${heading === null ? 'Включи компас и положи телефон ровно' : ok ? '<b>Ты смотришь на киблу</b>' : 'Поворачивайся, пока стрелка не укажет вверх'}</p>
+    ${heading === null ? '<button class="btn full" id="compass">Включить компас</button><p class="dim" id="cmsg" style="margin-top:10px"></p>' : '<p class="dim" style="margin-top:10px;text-align:center">Держи телефон подальше от металла и магнитов.</p>'}</section>`;
+}
+
+const cityOptions = () => `<option value="">${S.place && !S.place.id ? S.place.name : 'Выбери город'}</option>` + CITIES.map(c => `<option value="${c.id}" ${S.place?.id === c.id ? 'selected' : ''}>${c.name}</option>`).join('');
+const step = (k, v) => `<div class="step"><button data-s="${k}" data-v="-1" aria-label="Меньше">−</button><b class="num">${v}</b><button data-s="${k}" data-v="1" aria-label="Больше">+</button></div>`;
+const signed = n => n > 0 ? '+' + n : n < 0 ? '−' + -n : '0';
+// Готовая подписка есть для городов из списка со стандартными настройками.
+const feed = () => S.place.id && S.place.method === S.method && S.before === 10 && !Object.values(S.offsets).some(Boolean) ? `cal/${S.place.id}-${S.asr}.ics` : null;
+
+function viewSettings() {
+  const f = feed(), opt = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${l}</option>`).join('');
+  return `<section class="page"><h1>Настройки</h1></section>
+  ${standalone ? '' : '<section><div class="list pad"><h2>Добавь на экран «Домой»</h2><p>В Safari нажми «Поделиться», затем «На экран „Домой“». Открывай с новой иконки: отметки хранятся отдельно от Safari.</p></div></section>'}
+  <section><h2>Напоминания о намазе</h2><div class="list pad"><p>Приходят через Календарь iPhone: за ${S.before} минут и в само время намаза, даже когда приложение закрыто.</p>
+    ${f ? `<a class="btn full" href="webcal://${location.host}${location.pathname.replace(/[^/]*$/, '')}${f}">Подписаться на календарь</a><p class="dim act">Нажми «Подписаться». Если появится «Удалить напоминания», оставь выключенным. Сменил город или мазхаб: удали старый календарь и подпишись снова.</p>`
+      : '<button class="btn full" id="ics">Добавить на 60 дней</button><p class="dim act">Открой файл и добавь все события в отдельный новый календарь: так его легко удалить целиком. Через 60 дней повтори.</p>'}
+  </div></section>
+  <section><h2>Место и расчёт</h2><div class="list">
+    <div class="field"><label for="city">Город</label><select id="city">${cityOptions()}</select></div>
+    <button class="row" id="geo">Определить по геопозиции<span class="t dim" id="gmsg"></span></button>
+    <div class="field"><label for="method">Метод</label><select id="method">${opt(Object.fromEntries(Object.entries(METHODS).map(([k, m]) => [k, m.name])), S.method)}</select></div>
+    <div class="field"><label for="asr">Аср</label><select id="asr">${opt({ 2: 'Ханафитский', 1: 'Шафиитский, маликитский, ханбалитский' }, S.asr)}</select></div>
+    <div class="field"><label for="before">Напомнить за</label><select id="before">${opt({ 5: '5 минут', 10: '10 минут', 15: '15 минут', 20: '20 минут', 30: '30 минут' }, S.before)}</select></div>
+  </div></section>
+  <section><h2>Поправка, минуты</h2><p class="dim" style="margin-bottom:10px">Сверь время с расписанием своей мечети и подгони, если отличается.</p><div class="list">${PRAYERS.map(p => `<div class="field"><span>${NAMES[p]}</span>${step('o:' + p, signed(S.offsets[p] || 0))}</div>`).join('')}</div></section>
+  <section><h2>Остальное</h2><div class="list"><div class="field"><span>Цель, стаканов</span>${step('goal', S.goal)}</div><div class="field"><span>Дата хиджры, дни</span>${step('hijri', signed(S.hijri))}</div></div>
+  <p class="dim" style="margin:14px 0">Арабский текст аятов: tanzil.net. Аяты и хадисы на русском переданы по смыслу. По вопросам религии обращайся к имаму. Все отметки и геопозиция остаются на телефоне.</p></section>`;
+}
+
+const TABS = { today: ['Сегодня', '<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>', viewToday], tasbih: ['Тасбих', '<circle cx="12" cy="10" r="7" stroke-dasharray="2.6 1.8"/><path d="M12 17v5M10 22h4"/>', viewTasbih], qibla: ['Кибла', '<circle cx="12" cy="12" r="9.5"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z"/>', viewQibla], settings: ['Настройки', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', viewSettings] };
+
+function render() {
+  $('#tabs').innerHTML = Object.entries(TABS).map(([k, [l, i]]) => `<button data-go="${k}" ${k === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${l}</button>`).join('');
+  if (!S.place) {
+    const d = $('#setup');
+    d.innerHTML = `<h1>Ассаляму алейкум</h1><p>Укажи, где ты, чтобы рассчитать время намаза.</p><button class="btn full" id="geo" style="margin-top:18px">Определить по геопозиции</button><select id="city" aria-label="Город">${cityOptions()}</select><p class="dim" id="gmsg">Геопозиция остаётся на телефоне.</p>`;
+    if (!d.open) d.showModal();
+    return;
+  }
+  if ($('#setup').open) $('#setup').close();
+  $('#view').innerHTML = TABS[tab][2]();
+  tick();
+}
+function tick() {
+  if (!S.place || tab !== 'today') return;
+  if (today() !== shownDay || Date.now() >= shownNext) return render();
+  const el = $('#count');
+  if (!el) return;
+  const s = Math.ceil((shownNext - Date.now()) / 1000), z = n => String(n).padStart(2, '0');
+  el.textContent = `${Math.floor(s / 3600)}:${z(Math.floor(s / 60) % 60)}:${z(s % 60)}`;
+}
+
+function setPlace(p) { S.place = p; if (p.method) S.method = p.method; save(); render(); }
+function locate() {
+  $('#gmsg').textContent = 'Определяю…';
+  navigator.geolocation.getCurrentPosition(
+    p => setPlace({ name: 'Моё место', lat: p.coords.latitude, lng: p.coords.longitude, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    () => { $('#gmsg').textContent = 'Нет доступа. Выбери город.'; }, { timeout: 15000, maximumAge: 6e5 });
+}
+async function shareICS() {
+  const file = new File([makeICS(today(), 60, cfg(), S.before)], 'namaz.ics', { type: 'text/calendar' });
+  if (standalone && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: 'namaz.ics' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+}
+async function compass() {
+  const msg = t => { if ($('#cmsg')) $('#cmsg').textContent = t; }, E = window.DeviceOrientationEvent;
+  try {
+    if (E?.requestPermission && await E.requestPermission() !== 'granted') return msg('Нет доступа к датчикам. Закрой приложение, открой снова и разреши.');
+  } catch { return msg('Не удалось включить компас.'); }
+  let last = 0;
+  addEventListener('deviceorientation', e => {
+    if (!Number.isFinite(e.webkitCompassHeading) || Date.now() - last < 60) return;
+    last = Date.now(); heading = e.webkitCompassHeading;
+    if (tab === 'qibla') render();
+  });
+  setTimeout(() => heading === null && msg('Компас не отвечает. Ориентируйся по градусам от севера.'), 2500);
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.go) { tab = d.go; render(); scrollTo(0, 0); }
+  else if (d.p) edit(r => { r.p[d.p] = !r.p[d.p]; });
+  else if (d.d) edit(r => { r.d[d.d] = !r.d[d.d]; });
+  else if (d.w) edit(r => { r.w = Math.max(0, r.w + +d.w); });
+  else if (d.s) {
+    const v = +d.v, [k, p] = d.s.split(':');
+    if (k === 'o') S.offsets[p] = Math.max(-60, Math.min(60, (S.offsets[p] || 0) + v));
+    else if (k === 'goal') S.goal = Math.max(1, Math.min(20, S.goal + v));
+    else S.hijri = Math.max(-2, Math.min(2, S.hijri + v));
+    save(); render();
+  }
+  else if (b.id === 'tap') {
+    if (S.tas >= TAS.length) S.tas = S.n = 0;
+    else if (++S.n >= TAS[S.tas][3]) { S.tas++; S.n = 0; }
+    save(); render();
+  }
+  else if (b.id === 'tasreset') { S.tas = S.n = 0; save(); render(); }
+  else if (b.id === 'geo') locate();
+  else if (b.id === 'ics') shareICS();
+  else if (b.id === 'compass') compass();
+});
+document.addEventListener('change', e => {
+  const { id, value } = e.target;
+  if (id === 'city' && value) return setPlace(CITIES.find(c => c.id === value));
+  if (id === 'method') S.method = value;
+  else if (id === 'asr' || id === 'before') S[id] = +value;
+  else return;
+  save(); render();
+});
+$('#setup').addEventListener('cancel', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+setInterval(tick, 1000);
+render();
+navigator.serviceWorker?.register('sw.js');
