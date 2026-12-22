@@ -1,6 +1,7 @@
 import { METHODS, PRAYERS, NAMES, prayerTimes, qibla, dayIn, addDays, makeICS } from './calc.js';
 import { AYAT, HADITH, CITIES, GREET } from './data.js';
 import { AZKAR, FAST, FAST_AYAH, IFTAR_DUA, RAMADAN } from './azkar.js';
+import { FACTS } from './facts.js';
 
 const $ = s => document.querySelector(s);
 const KEY = 'namaz';
@@ -37,8 +38,8 @@ function fastHint(day) {
 
 function greeting(d) {
   const known = RAMADAN.find(x => x.end.slice(0, 4) === d.slice(0, 4)), h = hijri(d);
-  const eid = known ? addDays(known.end, 1) === d : h.m === 10 && h.d === 1;
-  return [GREET.dates[d.slice(5)], eid && GREET.eid].filter(Boolean).map(g => `<section><div class="list pad greet"><h2>${g.title}</h2><p class="ru">${g.text}</p><p class="dim">${g.from}</p></div></section>`).join('');
+  const on = (day, m, n) => day ? day === d : h.m === m && h.d === n;
+  return [GREET.dates[d.slice(5)], on(known?.start, 9, 1) && GREET.ramadan, on(known && addDays(known.end, 1), 10, 1) && GREET.eid, on(known?.kurban, 12, 10) && GREET.kurban].filter(Boolean).map(g => `<section><div class="list pad greet"><h2>${g.title}</h2><p class="ru">${g.text}</p><p class="dim">${g.from}</p></div></section>`).join('');
 }
 
 function timeline() {
@@ -67,7 +68,7 @@ const check = (on, attr, label, end = '', cls = '') => `<button class="row ${cls
 
 function viewToday() {
   const d = today(), t = prayerTimes(d, cfg()), r = rec(d), { next, cur } = timeline(), h = hijri(d), eve = Date.now() >= t.maghrib ? hijri(addDays(d, 1)) : h, n = Math.floor(Date.parse(d) / 864e5);
-  const a = AYAT[n % AYAT.length], s = HADITH[n % HADITH.length], ram = h.m === 9, now = Date.now();
+  const a = AYAT[n % AYAT.length], s = HADITH[n % HADITH.length], f = FACTS[n % FACTS.length], ram = h.m === 9, now = Date.now();
   shownDay = d; shownNext = next?.t;
   const mood = now < t.fajr || now >= t.isha ? 'night' : now < t.sunrise ? 'fajr' : now < t.asr ? 'day' : now < t.maghrib ? 'asr' : 'maghrib';
   const date = new Intl.DateTimeFormat('ru', { timeZone: S.place.tz, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
@@ -83,6 +84,7 @@ function viewToday() {
   <section><h2>Намазы сегодня</h2><div class="list">${rows}</div><div class="week" aria-label="Отмечено намазов за неделю">${week}</div></section>
   <section><h2>Аят дня</h2><div class="list pad"><p class="ar" lang="ar">${a.ar}</p><p class="ru">${a.ru}</p><p class="dim">Сура «${a.sura}», ${a.ref}. Передан смысл.</p></div></section>
   <section><h2>Наставление на день</h2><div class="list pad"><p class="ru" style="margin-top:0">${s.text}</p><p class="dim">Хадис по смыслу: ${s.src}</p><p class="act">${s.act}</p></div></section>
+  <section><h2>Факт дня</h2><div class="list pad"><p class="ru" style="margin-top:0">${f[0]}</p><p class="dim">${f[1]}</p></div></section>
   <section><h2>Вода</h2><div class="list pad"><p><b class="num">${r.w} из ${S.goal}</b> ${plural(S.goal, 'стакана', 'стаканов', 'стаканов')}, ${(r.w * 250).toLocaleString('ru')} мл</p>
     <div class="glasses" aria-hidden="true">${Array.from({ length: Math.max(S.goal, r.w) }, (_, i) => `<i class="${i < r.w ? 'f' : ''}"></i>`).join('')}</div>
     <div class="btns"><button class="btn" data-w="1">Выпил стакан</button><button class="btn w" data-w="-1" ${r.w ? '' : 'disabled'}>Убрать</button></div>
